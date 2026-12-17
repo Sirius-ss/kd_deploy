@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<body>
+<h2>我爱学习</h2>
+<p>这是我的第一个HTML页面</p>
+<button id="btn">点击我发请求</button>
+
+
+<script>
+    const btn = document.getElementById("btn")
+    btn.onclick = async function () {
+        // console.log("点击了按钮")
+        const res = await fetch("http://localhost:8000/get_data")
+        const data = await res.json()
+        console.log(data)
+    }
+
+</script>
+
+</body>
+</html>

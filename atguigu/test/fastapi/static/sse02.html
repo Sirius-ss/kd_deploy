@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<body>
+<button id="btn">点我发邮件</button>
+<br>
+用户问题:<input type="text" id="query_ipt"/>
+session_id:<input type="text" id="session_ipt"/>
+<div id="content"></div>
+
+<script>
+    const btn = document.getElementById('btn')
+    btn.onclick = async function () {
+        const query = document.getElementById('query_ipt').value
+        const session_id = document.getElementById('session_ipt').value
+        const res = await fetch("http://localhost:8000/send_email", {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({query, session_id})
+        })
+        const data = await res.json()
+        console.log(data)
+
+        const es = new EventSource("http://localhost:8000/sse02?session_id="+session_id)
+        es.onmessage=function (event){
+            if (event.data==="None"){
+                es.close()
+                return
+            }
+            console.log(event.data)
+            document.getElementById("content").innerHTML += event.data+"<br>"
+        }
+
+    }
+</script>
+
+
+</body>
+</html>

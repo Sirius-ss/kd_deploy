@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<body>
+<button id="btn">点击我发邮件</button>
+<div id="content"></div>
+<script>
+    const btn = document.getElementById('btn')
+    btn.onclick = async function () {
+        const res = await fetch("http://localhost:8000/send_email?session_id=123")
+        const data = await res.json()
+        console.log(data)
+        // sse一般是在前端第一个请求刚发送完，立即订阅sse，然后等待后端推送数据
+        const es = new EventSource("http://localhost:8000/sse01?session_id=123") //实例化一个事件源对象，就是在订阅sse
+        es.onmessage = function (event) {
+            // 监听事件源对象事件，这里是消息推送事件
+            // 回调函数不是我们调的 是浏览器内核驱动事件源调的 函数遵顼谁调用谁负责传参
+            // event.data 接收到了浏览器传递的参数 就是后端推送的数据
+            console.log(event.data)
+            if (event.data === "None") {
+                es.close()
+                return
+            }
+            document.getElementById('content').innerHTML += event.data + "<br/>"  // innerHTML 拿到content中的数据 br自动换行
+        }
+    }
+
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

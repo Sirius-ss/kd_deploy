@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<body>
+请输入问题 <input type="text" id="query"/>
+<button id="btn">点击发送问题给大模型</button>
+<div id="result"></div>
+
+<script>
+    const btn = document.getElementById('btn')
+    btn.onclick = async function () {
+        const query = document.getElementById('query').value
+        const res = await fetch('http://localhost:8000/predict', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                'query': query
+            })
+        })
+        const data = await res.json()
+        console.log(data)
+
+        const session_id = data.session_id
+        const es = new EventSource("http://localhost:8000/stream?session_id=" + session_id)
+        es.onmessage=function (event){
+            if (event.data === "None") {
+                es.close()
+                return
+            }
+            document.getElementById('result').innerHTML += event.data + "<br/>"
+            console.log('收到分片：'+event.data)
+        }
+
+    }
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,4 @@
+.env
+reference/.llm/
+reference/.venv/
+__pycache__/

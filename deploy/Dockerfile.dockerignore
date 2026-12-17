@@ -1,0 +1,10 @@
+**
+!pyproject.toml
+!uv.lock
+!atguigu/
+!atguigu/**
+!deploy/remote.py
+atguigu/test/
+**/__pycache__/
+**/.env*
+**/*.log

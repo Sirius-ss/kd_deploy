@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Title</title>
+</head>
+<body>
+<button id="btn">点击我发邮件</button>
+<br/>
+用户问题<input type="text" id="query"/>
+用户会话<input type="text" id="session_id"/>
+<div id="content"></div>
+
+<script>
+    const btn=document.getElementById('btn')
+    btn.onclick=async function () {
+        const query = document.getElementById('query').value
+        const session_id = document.getElementById('session_id').value
+        const res = await fetch('http://localhost:8000/send_email',{
+            method:'POST',
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({
+                "query":query,
+                "session_id":session_id
+            })
+        })
+        const data = await res.json()
+        console.log(data)
+
+        es = new EventSource('http://localhost:8000/sse03?session_id='+session_id)
+        es.addEventListener('process',function (event){
+            console.log(event.data)
+            document.getElementById('content').innerHTML+=event.data+"<br/>"
+        })
+        es.addEventListener('final',function (event){
+            console.log(event.data)
+            document.getElementById('content').innerHTML+=event.data+"<br/>"
+            es.close()
+        })
+        es.addEventListener('error',function (event){
+            console.log(event.data)
+            document.getElementById('content').innerHTML+=event.data+"<br/>"
+            es.close()
+        })
+    }
+</script>
+
+
+
+</body>
+</html>
