@@ -51,6 +51,13 @@ class MCPConfig:
     mcp_api_key = os.getenv('OPENAI_API_KEY')
 
 
+class LangfuseConfig:
+    enabled = os.getenv("LANGFUSE_ENABLED", "false").strip().lower() in {"1", "true", "yes"}
+    public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+    secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
+    base_url = os.getenv("LANGFUSE_BASE_URL", "")
+
+
 class RerankConfig:
     rerank_base_url = os.getenv('RERANK_BASE_URL')
     rerank_api_key = os.getenv('RERANK_API_KEY')

@@ -4,11 +4,23 @@
 
 | 部署位置 | 进程与端口 | 用途 |
 | --- | --- | --- |
-| CVM 4 核 16 GB | kb-import 8000、kb-query 8001 | 仅绑定宿主回环地址。单进程保留任务队列及 SSE 状态 |
+| CVM 建议 8 核 32 GB | kb-import 8000、kb-query 8001 | 仅绑定宿主回环地址。单进程保留任务队列及 SSE 状态 |
+| Langfuse | Web 3000、Worker、PostgreSQL、Redis、ClickHouse | 复用 MinIO 独立桶 langfuse，Web 仅允许本机或 SSH 隧道访问 |
 | Compose 内网 | MongoDB 27017、Milvus 19530、etcd 2379、MinIO 9000 | 消息、向量、元数据、对象。对应卷 messages、vectors、metadata、objects |
 | GPU 0 | 6001、6003 | Qwen3.5-9B 副本一、BGE-M3 |
 | GPU 1 | 6002、6004 | Qwen3.5-9B 副本二、Qwen3-Reranker-0.6B |
 | GPU Nginx | 6006、6008 | /v1/ 按最少连接分配，关闭响应缓冲。6008 按路径转发 |
+
+## Langfuse 追踪
+
+在 deploy 目录执行 `sudo bash start.sh`。脚本将两个 Compose 文件合并到 kd 项目，使用同一个默认网络。11 个常驻服务和一个短时初始化任务 lf-bucket。后者用 MinIO 管理凭据创建独立桶、账号 kdlangfuse 和限桶策略。Web 和 Worker 只获得专用对象存储凭据。没有启用 AI Gateway，模型请求仍然直达 GPU Nginx。
+
+- deploy/.env 存放业务配置。先以 LANGFUSE_ENABLED=false 启动，按手册创建项目并填入项目密钥后开启。已有 .env 需要手动追加新字段。
+- deploy/langfuse/.env 由脚本首次生成，保存数据库密码、加密密钥和登录会话配置。不要在已有数据卷时重新生成。LF_IMAGE_TAG 默认跟随 4 系列，生产升级前将 Web、Worker 固定为同一已验证版本。两个 env 文件都不应提交或上传到镜像。
+- LangGraph 每次调用独立注册回调，保留链路名、节点及耗时，SDK 掩码隐藏输入、输出和元数据，容器禁用媒体上传。异常内容仍可能含敏感信息。自定义 HTTP、Milvus 调用随所在节点计时，未逐个埋点。SDK 异步发送，初始化失败跳过追踪，不重试业务。追踪服务不可用时可能丢失记录。
+- ClickHouse 初始限制 2 核、6 GiB，结合实际导入和查询负载调整。定期检查数据增长，备份原四个卷、lfpg、lfch、lfredis 和两个环境文件。当前没有自动清理历史追踪。
+
+配置依据见 [官方 Compose](https://github.com/langfuse/langfuse/blob/main/docker-compose.yml) 和 [LangGraph 集成](https://langfuse.com/integrations/frameworks/langgraph)。
 
 ## 配置和接口
 

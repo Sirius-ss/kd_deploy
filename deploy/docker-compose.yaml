@@ -5,6 +5,11 @@ x-app: &app
     dockerfile: deploy/Dockerfile
   restart: unless-stopped
   environment:
+    LANGFUSE_ENABLED: ${LANGFUSE_ENABLED:-false}
+    LANGFUSE_MEDIA_UPLOAD_ENABLED: "false"
+    LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+    LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+    LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-http://langfuse-web:3000}
     OPENAI_BASE_URL: http://${GPU_HOST:?}:6006/v1
     OPENAI_API_KEY: local
     INFERENCE_URL: http://${GPU_HOST}:6008

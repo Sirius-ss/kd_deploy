@@ -1,6 +1,6 @@
 # RAG 项目部署操作手册
 
-两台 x86_64 Ubuntu 22.04 主机均使用有 sudo 权限的普通用户。GPU 主机需要 systemd、两张 L20 或 L40S 和已安装的 NVIDIA 驱动。CVM 使用 4 核 16 GB，建议预留 80 GB SSD，GPU 预留 100 GB。先打通两台主机的私网或 VPN，从 CPU 到 GPU 只放行 TCP 6006、6008。HTTP 未加密，禁止直接向全网放行。以下命令按主机分段执行。
+两台 x86_64 Ubuntu 22.04 主机均使用有 sudo 权限的普通用户。GPU 主机需要 systemd、两张 L20 或 L40S 和已安装的 NVIDIA 驱动。合并部署建议 CVM 8 核 32 GB，Docker 数据目录预留 200 GB SSD，GPU 预留 100 GB。先打通两台主机的私网或 VPN，从 CPU 到 GPU 只放行 TCP 6006、6008。HTTP 未加密，禁止直接向全网放行。以下命令按主机分段执行。
 
 ## 1. 传文件
 
@@ -74,7 +74,7 @@ sudo systemctl enable --now docker
 sudo docker compose version
 ```
 
-## 4. CPU 验证 GPU 并启动六个容器
+## 4. CPU 验证 GPU 并启动 RAG 和 Langfuse
 
 ```bash
 cd /opt/kd/deploy
@@ -92,14 +92,51 @@ nano .env
 填入 MINERU_TOKEN 用于 PDF 解析，填入 MCP_DASHSCOPE_BASE_URL 和 MCP_API_KEY 用于百炼 bailian_web_search。缺失时容器仍可启动，调用对应节点会失败。PDF 和搜索词会发往对应第三方，确认文档允许外发。保存退出，已有数据卷时保持原密码。
 
 ```bash
-sudo docker compose config -q
-sudo docker compose up -d --build --wait --wait-timeout 420
-sudo docker compose ps
+chmod 600 .env
+sed -i 's/\r$//' start.sh langfuse/.env.example
+sudo bash start.sh
 curl -fsS http://127.0.0.1:8000/openapi.json >/dev/null
 curl -fsS http://127.0.0.1:8001/health
 ```
 
-预期六项 healthy。业务验收时将允许外发的测试 PDF 放在 /tmp/demo.pdf，上传后输入返回的 task_id，重复查看状态直至成功再查询。
+首次启动会在 deploy/langfuse/.env 生成独立随机密码，后续复用。预期 11 个服务运行，lf-bucket 显示 Exited (0) 表示初始化成功。首次数据库迁移可能需要几分钟。若只部署原有六个服务，保持 LANGFUSE_ENABLED=false，改用 sudo docker compose up -d --build 并跳到第 6 节。
+
+## 5. 初始化 Langfuse 并启用追踪
+
+CPU 上检查 Web，然后在本机 PowerShell 建立 SSH 隧道。保留隧道窗口。
+
+```bash
+curl -fsS http://127.0.0.1:3000/api/public/health
+```
+
+```powershell
+ssh -N -L 3000:127.0.0.1:3000 $cpu
+```
+
+浏览器打开 http://localhost:3000 ，注册首个用户，创建组织和项目。在项目设置的 API Keys 页面新建密钥对，立即保存 Secret Key。不要将其填入 langfuse/.env。回到 CPU 服务器编辑业务配置。
+
+```bash
+cd /opt/kd/deploy
+nano .env
+```
+
+更新以下四行。旧版文件缺失时追加，替换两个示例值，保留原存储密码。
+
+```dotenv
+LANGFUSE_ENABLED=true
+LANGFUSE_PUBLIC_KEY=pk-lf-替换为项目公钥
+LANGFUSE_SECRET_KEY=sk-lf-替换为项目私钥
+LANGFUSE_BASE_URL=http://langfuse-web:3000
+```
+
+```bash
+sudo bash start.sh up -d --no-deps kb-import kb-query
+sudo bash start.sh exec -T kb-query python -c 'from atguigu.tool.tracing import _client; assert _client().auth_check(); print("Langfuse OK")'
+```
+
+## 6. 业务验收
+
+将允许外发的测试 PDF 放在 /tmp/demo.pdf，上传后输入返回的 task_id，重复查看状态直至成功再查询。
 
 ```bash
 curl -fsS -F file=@/tmp/demo.pdf http://127.0.0.1:8000/upload
@@ -119,7 +156,25 @@ curl -N "http://127.0.0.1:8001/stream/$ID"
 ssh -N -L 8000:127.0.0.1:8000 -L 8001:127.0.0.1:8001 $cpu
 ```
 
-## 5. 故障定位和维护
+等待几秒后在 Langfuse 项目的 Traces 页面查看 kb-import 和 kb-query，展开节点核对耗时。输入输出显示 [redacted] 属于预期行为。
+
+## 7. 故障定位和维护
+
+在 /opt/kd/deploy 运行以下命令。没有追踪时检查配置开关、项目密钥、Worker 和桶初始化任务。不要把含凭据的完整配置输出发到聊天或日志。
+
+```bash
+sudo bash start.sh ps -a
+sudo bash start.sh logs --tail=80 lf-bucket langfuse-web langfuse-worker
+sudo docker stats --no-stream
+df -h /var/lib/docker
+```
+
+只关闭追踪时把 deploy/.env 的 LANGFUSE_ENABLED 改回 false，再执行下面第一条。要同时释放资源再执行第二条。重新启用时先执行 sudo bash start.sh，再按第 5 节恢复开关并重建业务容器。无需重新创建项目。
+
+```bash
+sudo bash start.sh up -d --no-deps kb-import kb-query
+sudo bash start.sh stop langfuse-web langfuse-worker redis clickhouse postgres
+```
 
 | 现象 | 操作 |
 | --- | --- |
@@ -131,4 +186,4 @@ ssh -N -L 8000:127.0.0.1:8000 -L 8001:127.0.0.1:8001 $cpu
 | 导入或查询失败 | sudo docker compose logs --tail=100 kb-import kb-query，检查外部令牌、集合是否已导入、模型名及上下文长度。修改 .env 后执行 sudo docker compose up -d |
 | Mongo 认证失败 | 初始密码仅在空卷初始化时生效。恢复原 .env 或用原管理员凭据在库内修改密码，不要删除卷 |
 
-CPU 临时停启用 sudo docker compose stop 和 sudo docker compose start。不要运行 down -v，避免删除数据。GPU 重启用 sudo systemctl restart kd-{6001..6004}，再执行第 2 节的预热检查。
+CPU 整体暂停用 sudo bash start.sh stop，恢复用 sudo bash start.sh。不要运行 down -v，避免删除数据。GPU 重启用 sudo systemctl restart kd-{6001..6004}，再执行第 2 节的预热检查。

@@ -1,0 +1,117 @@
+# Merge with docker-compose.yaml to share its default network and MinIO.
+x-lf: &lf
+  restart: unless-stopped
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    clickhouse: {condition: service_healthy}
+    lf-bucket: {condition: service_completed_successfully}
+  logging:
+    options: {max-size: "20m", max-file: "3"}
+
+x-lf-env: &lf-env
+  NEXTAUTH_URL: ${LF_NEXTAUTH_URL:-http://localhost:3000}
+  DATABASE_URL: postgresql://langfuse:${LF_POSTGRES_PASSWORD:?}@postgres:5432/langfuse
+  SALT: ${LF_SALT:?}
+  ENCRYPTION_KEY: ${LF_ENCRYPTION_KEY:?}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${LF_CLICKHOUSE_PASSWORD:?}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${LF_REDIS_PASSWORD:?}
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: kdlangfuse
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LF_S3_PASSWORD:?}
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: kdlangfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LF_S3_PASSWORD:?}
+
+services:
+  lf-bucket:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      minio: {condition: service_healthy}
+    environment:
+      ROOT_PASSWORD: ${MINIO_PASSWORD:?}
+      S3_PASSWORD: ${LF_S3_PASSWORD:?}
+    volumes: ["./langfuse/policy.json:/policy.json:ro"]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mc alias set kd http://minio:9000 kdadmin "$$ROOT_PASSWORD"
+        mc mb --ignore-existing kd/langfuse
+        mc admin user add kd kdlangfuse "$$S3_PASSWORD"
+        mc admin policy create kd kd-langfuse /policy.json
+        if ! mc admin user info kd kdlangfuse | grep -q 'PolicyName:.*kd-langfuse'; then
+          mc admin policy attach kd kd-langfuse --user kdlangfuse
+        fi
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_DB: langfuse
+      POSTGRES_PASSWORD: ${LF_POSTGRES_PASSWORD:?}
+    volumes: ["lfpg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "langfuse"]
+      interval: 5s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${LF_REDIS_PASSWORD:?}
+    command: ["sh", "-ec", 'exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass "$$REDISCLI_AUTH"']
+    volumes: ["lfredis:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      retries: 30
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LF_CLICKHOUSE_PASSWORD:?}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    mem_limit: 6g
+    cpus: 2.0
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    volumes: ["lfch:/var/lib/clickhouse"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
+      interval: 5s
+      retries: 60
+  langfuse-web:
+    <<: *lf
+    image: docker.langfuse.com/langfuse/langfuse:${LF_IMAGE_TAG:-4}
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      <<: *lf-env
+      NEXTAUTH_SECRET: ${LF_NEXTAUTH_SECRET:?}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/public/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      retries: 60
+  langfuse-worker:
+    <<: *lf
+    image: docker.langfuse.com/langfuse/langfuse-worker:${LF_IMAGE_TAG:-4}
+    environment: *lf-env
+volumes:
+  lfpg: {}
+  lfredis: {}
+  lfch: {}

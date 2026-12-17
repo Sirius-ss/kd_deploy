@@ -1,4 +1,5 @@
 from langgraph.constants import END, START
+from atguigu.tool.tracing import trace_config
 from langgraph.graph import StateGraph
 from atguigu.import_process.state import ImportGraphState
 
@@ -94,7 +95,7 @@ class MainGraphRunner:
         # 懒加载 只有调用run的时候才会编译，节省内存
         if self.graph is None:
             self.graph = self.builder.compile()
-        return self.graph.invoke(state)
+        return self.graph.invoke(state, config=trace_config("kb-import"))
 
     @classmethod
     def create_and_run(cls,state):

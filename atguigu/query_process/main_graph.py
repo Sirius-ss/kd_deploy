@@ -1,4 +1,5 @@
 from langgraph.constants import END
+from atguigu.tool.tracing import trace_config
 from langgraph.graph import StateGraph
 
 from atguigu.query_process.nodes.node_answer_output import NodeAnswerOutput
@@ -49,7 +50,7 @@ class QueryMainGraphRunner:
     def run(self,state):
         if self.graph is None:
             self.graph = self.builder.compile()
-        result = self.graph.invoke(state)
+        result = self.graph.invoke(state, config=trace_config("kb-query"))
         return result
 
     @classmethod
