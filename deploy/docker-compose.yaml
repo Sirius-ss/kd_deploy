@@ -91,14 +91,14 @@ services:
   kb-import:
     <<: *app
     command: uvicorn atguigu.web.service.import_service:app --host 0.0.0.0 --port 8000
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["0.0.0.0:8000:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/openapi.json')"]
       interval: 15s
   kb-query:
     <<: *app
     command: uvicorn atguigu.web.service.query_service:app --host 0.0.0.0 --port 8001
-    ports: ["127.0.0.1:8001:8001"]
+    ports: ["0.0.0.0:8001:8001"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health')"]
       interval: 15s

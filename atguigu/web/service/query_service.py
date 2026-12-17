@@ -2,6 +2,8 @@ import json
 import uuid
 
 import uvicorn
+from pathlib import Path as FilePath
+from fastapi.responses import FileResponse
 from fastapi import FastAPI, Path, Body, BackgroundTasks
 from pydantic import BaseModel, Field
 from starlette.middleware.cors import CORSMiddleware
@@ -34,6 +36,12 @@ class BodyParams(BaseModel):
 
 
 # 健康检测 看前后端是否连通
+@app.get("/", include_in_schema=False)
+@app.get("/chat.html", include_in_schema=False)
+def chat_page():
+    return FileResponse(FilePath(__file__).resolve().parents[1] / "page" / "chat.html")
+
+
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}

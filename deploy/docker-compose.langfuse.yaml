@@ -10,7 +10,7 @@ x-lf: &lf
     options: {max-size: "20m", max-file: "3"}
 
 x-lf-env: &lf-env
-  NEXTAUTH_URL: ${LF_NEXTAUTH_URL:-http://localhost:3000}
+  NEXTAUTH_URL: ${LF_PUBLIC_URL:-${LF_NEXTAUTH_URL:-http://localhost:3000}}
   DATABASE_URL: postgresql://langfuse:${LF_POSTGRES_PASSWORD:?}@postgres:5432/langfuse
   SALT: ${LF_SALT:?}
   ENCRYPTION_KEY: ${LF_ENCRYPTION_KEY:?}
@@ -99,7 +99,8 @@ services:
   langfuse-web:
     <<: *lf
     image: docker.langfuse.com/langfuse/langfuse:${LF_IMAGE_TAG:-4}
-    ports: ["127.0.0.1:3000:3000"]
+    # Limit TCP 3000 to trusted administrator IPs in the CVM security group.
+    ports: ["0.0.0.0:3000:3000"]
     environment:
       <<: *lf-env
       NEXTAUTH_SECRET: ${LF_NEXTAUTH_SECRET:?}

@@ -76,6 +76,10 @@ sudo docker compose version
 
 ## 4. CPU 验证 GPU 并启动 RAG 和 Langfuse
 
+在腾讯云安全组仅对管理员当前公网出口 IP 放行 TCP:3000，检查没有其他全网放行规则。在 deploy/.env 设置 LF_PUBLIC_URL=http://CPU服务器公网IP:3000，把地址替换为 CVM 实例公网 IPv4。保留 LANGFUSE_BASE_URL=http://langfuse-web:3000 供业务容器内部访问。HTTP 不加密，长期使用建议配置 HTTPS。
+
+启动前在 CVM 安全组中仅对测试电脑的公网出口 IP 放行 TCP:8000、TCP:8001。来源可选当前登录 IP，策略选允许。确认其他规则未向全网放行。两个端口直接提供 HTTP 页面，无业务鉴权，请勿传输敏感数据。浏览器打开 http://服务器公网IP:8000/ 导入，打开 http://服务器公网IP:8001/ 问答。
+
 ```bash
 cd /opt/kd/deploy
 read -rp 'GPU 私网 IP 或域名: ' GPU
@@ -103,17 +107,13 @@ curl -fsS http://127.0.0.1:8001/health
 
 ## 5. 初始化 Langfuse 并启用追踪
 
-CPU 上检查 Web，然后在本机 PowerShell 建立 SSH 隧道。保留隧道窗口。
+CPU 上检查 Web。
 
 ```bash
 curl -fsS http://127.0.0.1:3000/api/public/health
 ```
 
-```powershell
-ssh -N -L 3000:127.0.0.1:3000 $cpu
-```
-
-浏览器打开 http://localhost:3000 ，注册首个用户，创建组织和项目。在项目设置的 API Keys 页面新建密钥对，立即保存 Secret Key。不要将其填入 langfuse/.env。回到 CPU 服务器编辑业务配置。
+浏览器打开 http://CPU服务器公网IP:3000，注册首个用户，创建组织和项目。在项目设置的 API Keys 页面新建密钥对，立即保存 Secret Key。不要将其填入 langfuse/.env。回到 CPU 服务器编辑业务配置。
 
 ```bash
 cd /opt/kd/deploy

@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 import uvicorn
+from fastapi.responses import FileResponse
 from fastapi import FastAPI, UploadFile, File, BackgroundTasks, Path as fastapi_Path
 from starlette.middleware.cors import CORSMiddleware
 
@@ -52,6 +53,12 @@ def run_main_graph(task_id, local_dir, local_file_path):
     except Exception as e:
         update_task_status(task_id, TASK_STATUS_FAILED)  # 设置全局状态为失败
         raise e
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/import.html", include_in_schema=False)
+def import_page():
+    return FileResponse(Path(__file__).resolve().parents[1] / "page" / "import.html")
 
 
 @app.post("/upload")

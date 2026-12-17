@@ -4,14 +4,20 @@
 
 | 部署位置 | 进程与端口 | 用途 |
 | --- | --- | --- |
-| CVM 建议 8 核 32 GB | kb-import 8000、kb-query 8001 | 仅绑定宿主回环地址。单进程保留任务队列及 SSE 状态 |
-| Langfuse | Web 3000、Worker、PostgreSQL、Redis、ClickHouse | 复用 MinIO 独立桶 langfuse，Web 仅允许本机或 SSH 隧道访问 |
+| CVM 建议 8 核 32 GB | kb-import 8000、kb-query 8001 | 发布到宿主机所有 IPv4 地址。单进程保留任务队列及 SSE 状态 |
+| Langfuse | Web 3000、Worker、PostgreSQL、Redis、ClickHouse | 复用 MinIO 独立桶 langfuse，Web 发布至所有 IPv4 接口，安全组限制管理员 IP |
 | Compose 内网 | MongoDB 27017、Milvus 19530、etcd 2379、MinIO 9000 | 消息、向量、元数据、对象。对应卷 messages、vectors、metadata、objects |
 | GPU 0 | 6001、6003 | Qwen3.5-9B 副本一、BGE-M3 |
 | GPU 1 | 6002、6004 | Qwen3.5-9B 副本二、Qwen3-Reranker-0.6B |
 | GPU Nginx | 6006、6008 | /v1/ 按最少连接分配，关闭响应缓冲。6008 按路径转发 |
 
+启动前在 CVM 安全组中仅对测试电脑的公网出口 IP 放行 TCP:8000、TCP:8001。来源可选当前登录 IP，策略选允许。确认其他规则未向全网放行。两个端口直接提供 HTTP 页面，无业务鉴权，请勿传输敏感数据。浏览器打开 http://服务器公网IP:8000/ 导入，打开 http://服务器公网IP:8001/ 问答。
+
 ## Langfuse 追踪
+
+在腾讯云安全组仅对管理员当前公网出口 IP 放行 TCP:3000，检查没有其他全网放行规则。在 deploy/.env 设置 LF_PUBLIC_URL=http://CPU服务器公网IP:3000，把地址替换为 CVM 实例公网 IPv4。保留 LANGFUSE_BASE_URL=http://langfuse-web:3000 供业务容器内部访问。HTTP 不加密，长期使用建议配置 HTTPS。
+
+已部署的实例在 deploy/.env 追加 LF_PUBLIC_URL 后，从 deploy 目录执行 `sudo bash start.sh up -d --no-deps --wait langfuse-web langfuse-worker`。新地址优先于旧版 langfuse/.env 的 LF_NEXTAUTH_URL，不用重新生成密钥。
 
 在 deploy 目录执行 `sudo bash start.sh`。脚本将两个 Compose 文件合并到 kd 项目，使用同一个默认网络。11 个常驻服务和一个短时初始化任务 lf-bucket。后者用 MinIO 管理凭据创建独立桶、账号 kdlangfuse 和限桶策略。Web 和 Worker 只获得专用对象存储凭据。没有启用 AI Gateway，模型请求仍然直达 GPU Nginx。
 
